@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 900" width="800" height="900" role="img" aria-label="Chess 3D">
+  <defs>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f7e7c3" />
+      <stop offset="55%" stop-color="#e2bd7e" />
+      <stop offset="100%" stop-color="#b18b52" />
+    </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="38%" r="55%">
+      <stop offset="0%" stop-color="#1d2a3d" />
+      <stop offset="70%" stop-color="#0b1018" />
+      <stop offset="100%" stop-color="#04060a" />
+    </radialGradient>
+    <clipPath id="markClip">
+      <rect x="200" y="40" width="400" height="400" rx="48" />
+    </clipPath>
+  </defs>
+
+  <rect width="800" height="900" fill="url(#glow)" />
+  <image
+    href="emblem.jpg"
+    x="200"
+    y="40"
+    width="400"
+    height="400"
+    preserveAspectRatio="xMidYMid slice"
+    clip-path="url(#markClip)"
+  />
+  <rect x="200.5" y="40.5" width="399" height="399" rx="48" fill="none" stroke="#e2bd7e" stroke-opacity="0.42" />
+
+  <text
+    x="400"
+    y="640"
+    text-anchor="middle"
+    font-family="Iowan Old Style, Palatino Linotype, Palatino, Georgia, serif"
+    font-size="104"
+    letter-spacing="14"
+    fill="url(#gold)"
+  >CHESS 3D</text>
+
+  <text
+    x="400"
+    y="700"
+    text-anchor="middle"
+    font-family="Inter, Segoe UI, system-ui, sans-serif"
+    font-size="20"
+    letter-spacing="9"
+    fill="#8d9aae"
+  >EVERY CAPTURE HITS DIFFERENT</text>
+
+  <rect x="330" y="750" width="140" height="1.5" fill="#e2bd7e" fill-opacity="0.35" />
+</svg>

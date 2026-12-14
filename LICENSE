@@ -1,0 +1,15 @@
+Chess 3D
+Copyright (c) 2026 DaGoatt. All rights reserved.
+
+This game, including its source code, the 3D models, the artwork, the sound
+design and the name "Chess 3D", is the work of DaGoatt and is protected by
+copyright law.
+
+You may not copy, publish, sell, sublicense or reuse this code or its assets,
+in whole or in part, without written permission from DaGoatt. You may not
+remove the author marks or claim this work as your own.
+
+The game may use these third-party packages under their own licenses:
+three.js (MIT), Capacitor (MIT) and Vite (MIT).
+
+To ask for permission, contact DaGoatt.

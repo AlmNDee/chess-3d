@@ -1,0 +1,19 @@
+{
+  "id": "/",
+  "lang": "en",
+  "name": "Chess 3D",
+  "short_name": "Chess 3D",
+  "description": "A 3D chess game with hand-modelled pieces and a capture animation for every take.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0b0906",
+  "theme_color": "#0b0906",
+  "categories": ["games", "entertainment"],
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

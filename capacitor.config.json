@@ -1,0 +1,13 @@
+{
+  "appId": "com.dagoatt.chess3d",
+  "appName": "Chess 3D",
+  "webDir": "dist",
+  "backgroundColor": "#0b0906",
+  "android": {
+    "webContentsDebuggingEnabled": false
+  },
+  "ios": {
+    "contentInset": "never",
+    "scrollEnabled": false
+  }
+}

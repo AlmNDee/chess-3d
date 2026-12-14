@@ -1,0 +1,415 @@
+<!-- Chess 3D. Design and code by DaGoatt. Original work, please do not copy. -->
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <title>Chess 3D</title>
+    <link rel="icon" type="image/jpeg" href="/brand/emblem.jpg" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="theme-color" content="#0b0906" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="author" content="DaGoatt" />
+    <meta name="copyright" content="© 2026 DaGoatt. All rights reserved." />
+    <meta name="description" content="A 3D chess game with hand-modelled pieces and a capture animation for every take." />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Chess 3D" />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <canvas id="scene"></canvas>
+
+    <div class="hud">
+      <header class="topbar">
+        <div class="brand">
+          <img class="brand-mark" src="/brand/emblem.jpg" alt="" width="44" height="44" />
+          <div class="brand-copy">
+            <h1>Chess<span>3D</span></h1>
+            <p class="tagline">Every capture hits different.</p>
+          </div>
+        </div>
+        <div class="turn" id="turn">
+          <i class="dot" id="turnDot"></i>
+          <span id="turnLabel">Your move</span>
+        </div>
+        <div class="actions">
+          <button id="menuBtn" class="btn icon" aria-label="Menu" title="Menu">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+              <path d="M4 7h16" />
+              <path d="M4 12h16" />
+              <path d="M4 17h16" />
+            </svg>
+          </button>
+          <button id="muteBtn" class="btn icon" aria-label="Mute sound" title="Mute sound">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4 9.5v5h3.5L13 19V5L7.5 9.5H4z" />
+              <path class="wave" d="M16.5 9a4.5 4.5 0 0 1 0 6" />
+              <path class="wave" d="M19 6.5a8 8 0 0 1 0 11" />
+              <path class="slash" d="M4.5 19.5l15-15" />
+            </svg>
+          </button>
+          <button id="hintBtn" class="btn icon" aria-label="Hint" title="Show a good move">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M9.5 18h5" />
+              <path d="M10.5 21h3" />
+              <path d="M12 3a6 6 0 0 0-3.4 10.9c.6.4.9 1 .9 1.7v.4h5v-.4c0-.7.3-1.3.9-1.7A6 6 0 0 0 12 3z" />
+            </svg>
+          </button>
+          <button id="flipBtn" class="btn" title="Flip the board">Flip</button>
+          <button id="resignBtn" class="btn">Resign</button>
+          <button id="undoBtn" class="btn" disabled>Undo</button>
+          <button id="newBtn" class="btn primary">New game</button>
+        </div>
+      </header>
+
+      <div class="modebar">
+        <span class="mode-label">Opponent</span>
+        <div class="seg-group" id="modeGroup" role="group" aria-label="Opponent">
+          <button class="seg active" data-level="human">2 players</button>
+          <button class="seg" data-level="easy">Easy</button>
+          <button class="seg" data-level="medium">Medium</button>
+          <button class="seg" data-level="hard">Hard</button>
+        </div>
+      </div>
+
+      <div class="clocks" id="clocks" hidden>
+        <div class="clock" id="clockB">
+          <span class="clock-side">Black</span>
+          <span class="clock-time" id="clockBTime">5:00</span>
+        </div>
+        <div class="clock" id="clockW">
+          <span class="clock-side">White</span>
+          <span class="clock-time" id="clockWTime">5:00</span>
+        </div>
+      </div>
+
+      <button id="hudPanelBtn" class="hud-panel-btn" aria-label="Show captures and moves" aria-expanded="false" aria-controls="capturedPanel" title="Captures and moves">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M8 6h12" />
+          <path d="M8 12h12" />
+          <path d="M8 18h12" />
+          <path d="M4 6h.01" />
+          <path d="M4 12h.01" />
+          <path d="M4 18h.01" />
+        </svg>
+      </button>
+
+      <aside class="captured" id="capturedPanel">
+        <div class="cap-block">
+          <span class="cap-label">White lost</span>
+          <div class="cap-row" id="capWhite"></div>
+        </div>
+        <div class="cap-block">
+          <span class="cap-label">Black lost</span>
+          <div class="cap-row" id="capBlack"></div>
+        </div>
+        <div class="cap-block movelist-block">
+          <span class="cap-label">Moves</span>
+          <ol class="movelist" id="moveList">
+            <li class="empty-row">No moves yet</li>
+          </ol>
+        </div>
+      </aside>
+
+      <p class="legend">Drag to orbit · Scroll to zoom · Tap or click a piece, then a highlighted square</p>
+      <div class="toast" id="toast" aria-live="polite"></div>
+    </div>
+
+    <div class="loader" id="loader" aria-hidden="true">
+      <div class="loader-inner">
+        <img class="loader-mark" src="/brand/emblem.jpg" alt="" width="76" height="76" />
+        <span class="loader-text">Setting the board</span>
+        <div class="loader-bar"><i></i></div>
+      </div>
+    </div>
+
+    <div class="overlay" id="promoOverlay" hidden>
+      <div class="panel">
+        <h2>Promote your pawn</h2>
+        <div class="promo-grid">
+          <button class="promo" data-piece="q"><span class="glyph">♛</span>Queen</button>
+          <button class="promo" data-piece="r"><span class="glyph">♜</span>Rook</button>
+          <button class="promo" data-piece="b"><span class="glyph">♝</span>Bishop</button>
+          <button class="promo" data-piece="n"><span class="glyph">♞</span>Knight</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="menu" id="menu" role="dialog" aria-modal="true" aria-label="Main menu">
+      <div class="menu-inner">
+        <div class="menu-brand">
+          <img class="menu-mark" src="/brand/emblem.jpg" alt="Chess 3D logo" width="132" height="132" />
+          <h1>Chess<span>3D</span></h1>
+          <p class="menu-tagline">Every capture hits different</p>
+          <p class="menu-credit">by DaGoatt</p>
+        </div>
+
+        <section class="menu-screen" data-screen="main">
+          <button class="menu-item" data-go="saves" id="savesKey" hidden>
+            Saved games<span id="savesNote">Resume a game</span>
+          </button>
+          <button class="menu-item" data-go="setup">Play<span>New game</span></button>
+          <button class="menu-item" data-go="settings">Settings<span>Board, sound, camera</span></button>
+          <button class="menu-item" data-go="feedback">Feedback<span>Tell me what to fix</span></button>
+          <button class="menu-item" id="discordMenu" hidden>Discord<span>Chat with players</span></button>
+          <button class="menu-item" data-go="about">About<span>Who made this</span></button>
+          <p class="menu-sound-hint" id="soundHint" hidden>Click or press a key to turn on sound</p>
+        </section>
+
+        <section class="menu-screen" data-screen="setup" hidden>
+          <h2 class="menu-heading">New game</h2>
+          <div class="setup-row">
+            <span class="setup-label">Opponent</span>
+            <div class="seg-group" id="setupOpponent" role="group" aria-label="Opponent">
+              <button class="seg active" data-opponent="pvp">2 players</button>
+              <button class="seg" data-opponent="easy">Easy</button>
+              <button class="seg" data-opponent="medium">Medium</button>
+              <button class="seg" data-opponent="hard">Hard</button>
+            </div>
+          </div>
+          <div class="setup-row">
+            <span class="setup-label">Your side</span>
+            <div class="seg-group" id="setupSide" role="group" aria-label="Your side">
+              <button class="seg active" data-side="w">White</button>
+              <button class="seg" data-side="b">Black</button>
+              <button class="seg" data-side="random">Random</button>
+            </div>
+          </div>
+          <div class="setup-row">
+            <span class="setup-label">Time</span>
+            <div class="seg-group" id="setupTime" role="group" aria-label="Time control">
+              <button class="seg active" data-time="none">No limit</button>
+              <button class="seg" data-time="5">5 min</button>
+              <button class="seg" data-time="10">10 min</button>
+              <button class="seg" data-time="3+2">3+2</button>
+            </div>
+          </div>
+          <p class="mode-summary" id="modeSummary"></p>
+          <div class="menu-actions">
+            <button class="btn ghost" data-go="main">Back</button>
+            <button class="btn primary" id="startGameBtn">Start</button>
+          </div>
+        </section>
+
+        <section class="menu-screen" data-screen="saves" hidden>
+          <h2 class="menu-heading">Saved games</h2>
+          <div class="save-list" id="saveList"></div>
+          <p class="save-hint">A game is saved after each move. The newest eight games stay here.</p>
+          <div class="menu-actions">
+            <button class="btn ghost" data-go="main">Back</button>
+          </div>
+        </section>
+
+        <section class="menu-screen" data-screen="settings" hidden>
+          <h2 class="menu-heading">Settings</h2>
+          <div class="setting-row stack">
+            <div class="setting-copy">
+              <span class="setting-name">Theme</span>
+              <span class="setting-note">Wood Study, Marble Hall, Neon Arcade or Space</span>
+            </div>
+            <div class="seg-group wrap" id="themeGroup" role="group" aria-label="Theme">
+              <button class="seg" data-theme="wood">Wood</button>
+              <button class="seg" data-theme="marble">Marble</button>
+              <button class="seg" data-theme="neon">Neon</button>
+              <button class="seg" data-theme="space">Space</button>
+            </div>
+          </div>
+          <div class="setting-row">
+            <div class="setting-copy">
+              <span class="setting-name">Square colours</span>
+              <span class="setting-note">Light and dark squares</span>
+            </div>
+            <div class="color-pair">
+              <label class="color-pick">
+                <input type="color" id="lightColor" aria-label="Light square colour" />
+                <span>Light</span>
+              </label>
+              <label class="color-pick">
+                <input type="color" id="darkColor" aria-label="Dark square colour" />
+                <span>Dark</span>
+              </label>
+            </div>
+          </div>
+          <div class="setting-row">
+            <div class="setting-copy"><span class="setting-name">Piece style</span></div>
+            <div class="seg-group" id="pieceGroup" role="group" aria-label="Piece style">
+              <button class="seg" data-pieces="classic">Classic</button>
+              <button class="seg" data-pieces="modern">Modern</button>
+            </div>
+          </div>
+          <div class="setting-row">
+            <div class="setting-copy">
+              <span class="setting-name">Auto-rotate</span>
+              <span class="setting-note">Slow turn behind the start menu</span>
+            </div>
+            <button class="switch" id="autoRotateSwitch" role="switch" aria-checked="true" aria-label="Auto-rotate">
+              <span></span>
+            </button>
+          </div>
+          <div class="setting-row stack">
+            <div class="setting-copy">
+              <span class="setting-name">Shadow quality</span>
+              <span class="setting-note">Mobile starts on low</span>
+            </div>
+            <div class="seg-group" id="shadowGroup" role="group" aria-label="Shadow quality">
+              <button class="seg" data-shadows="off">Off</button>
+              <button class="seg" data-shadows="low">Low</button>
+              <button class="seg" data-shadows="high">High</button>
+            </div>
+          </div>
+          <div class="setting-row">
+            <div class="setting-copy">
+              <span class="setting-name">Sound</span>
+              <span class="setting-note">Moves, captures and the check call</span>
+            </div>
+            <button class="switch" id="soundSwitch" role="switch" aria-checked="true" aria-label="Sound">
+              <span></span>
+            </button>
+          </div>
+          <div class="setting-row">
+            <div class="setting-copy"><span class="setting-name">Sound volume</span></div>
+            <div class="slider-wrap">
+              <input type="range" id="soundRange" min="0" max="100" step="1" aria-label="Sound volume" />
+              <output id="soundOut">70%</output>
+            </div>
+          </div>
+          <div class="setting-row">
+            <div class="setting-copy">
+              <span class="setting-name">Music</span>
+              <span class="setting-note">A quiet pad under the game</span>
+            </div>
+            <button class="switch" id="musicSwitch" role="switch" aria-checked="false" aria-label="Music">
+              <span></span>
+            </button>
+          </div>
+          <div class="setting-row">
+            <div class="setting-copy"><span class="setting-name">Music volume</span></div>
+            <div class="slider-wrap">
+              <input type="range" id="musicRange" min="0" max="100" step="1" aria-label="Music volume" />
+              <output id="musicOut">35%</output>
+            </div>
+          </div>
+          <div class="setting-row">
+            <div class="setting-copy">
+              <span class="setting-name">Move hints</span>
+              <span class="setting-note">Dots on the legal squares</span>
+            </div>
+            <button class="switch" id="hintsSwitch" role="switch" aria-checked="true" aria-label="Move hints">
+              <span></span>
+            </button>
+          </div>
+          <div class="setting-row">
+            <div class="setting-copy"><span class="setting-name">Last-move highlight</span></div>
+            <button class="switch" id="lastMoveSwitch" role="switch" aria-checked="true" aria-label="Last-move highlight">
+              <span></span>
+            </button>
+          </div>
+          <div class="setting-row">
+            <div class="setting-copy"><span class="setting-name">Camera speed</span></div>
+            <div class="slider-wrap">
+              <input type="range" id="cameraRange" min="30" max="200" step="10" aria-label="Camera speed" />
+              <output id="cameraOut">1.0x</output>
+            </div>
+          </div>
+          <p class="setting-hint">Drag to orbit, scroll to zoom, tap a piece then a highlighted square. Esc pauses a game.</p>
+          <div class="menu-actions">
+            <button class="btn ghost" id="resetViewBtn">Reset View</button>
+            <button class="btn ghost" data-go="main">Back</button>
+          </div>
+        </section>
+
+        <section class="menu-screen" data-screen="feedback" hidden>
+          <h2 class="menu-heading">Feedback</h2>
+          <p class="feedback-intro">
+            Tell me what to fix or add. Your words help me make the game better.
+          </p>
+          <div class="feedback-rate" id="feedbackRate" role="group" aria-label="How is the game, 1 to 5">
+            <button class="rate" data-rate="1" aria-label="1 of 5">★</button>
+            <button class="rate" data-rate="2" aria-label="2 of 5">★</button>
+            <button class="rate" data-rate="3" aria-label="3 of 5">★</button>
+            <button class="rate" data-rate="4" aria-label="4 of 5">★</button>
+            <button class="rate" data-rate="5" aria-label="5 of 5">★</button>
+          </div>
+          <label class="feedback-field">
+            <span>Your message</span>
+            <textarea id="feedbackText" rows="4" maxlength="600" placeholder="What should I fix or add?"></textarea>
+          </label>
+          <label class="feedback-field">
+            <span>Your name (optional)</span>
+            <input id="feedbackName" type="text" maxlength="40" placeholder="Player" />
+          </label>
+          <p class="feedback-status" id="feedbackStatus" aria-live="polite"></p>
+          <div class="feedback-links" id="feedbackLinks" hidden></div>
+          <div class="menu-actions">
+            <button class="btn ghost" data-go="main">Back</button>
+            <button class="btn primary" id="feedbackSend">Send</button>
+          </div>
+        </section>
+
+        <section class="menu-screen" data-screen="about" hidden>
+          <div class="octo-stage">
+            <canvas id="octopus" class="octopus" width="16" height="16" aria-hidden="true"></canvas>
+          </div>
+          <div class="octo-shadow"></div>
+          <h2 class="menu-heading">About</h2>
+          <p class="about-made">Made by DaGoatt, a first-year student.</p>
+          <p class="about-copy">© 2026 DaGoatt. All rights reserved.</p>
+          <p class="about-note">
+            A small 3D chess game built with three.js — hand-modelled pieces, a walnut board and a
+            capture animation for every take. Sound is synthesised in the browser, and the check
+            call is narrated. Add it to your home screen to play offline.
+          </p>
+          <div class="menu-actions">
+            <button class="btn ghost" data-go="main">Back</button>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <div class="theme-fade" id="themeFade" aria-hidden="true"></div>
+
+    <div class="gothic-splash" id="gothicSplash" aria-hidden="true"><span id="gothicSplashText">START</span></div>
+
+    <div class="gothic-check" id="gothicCheck" role="status" aria-live="assertive">
+      <div class="gothic-bubble">
+        <span class="gothic-ornament left">❦</span>
+        <span class="gothic-text" id="gothicCheckText">Check</span>
+        <span class="gothic-ornament right">❦</span>
+      </div>
+    </div>
+
+    <div class="overlay pause" id="pauseOverlay" hidden>
+      <div class="panel">
+        <span class="end-kicker">Paused</span>
+        <h2>Take your time</h2>
+        <p class="pause-note" id="pauseNote">The clock is stopped.</p>
+        <div class="panel-actions">
+          <button class="btn primary" id="resumeBtn">Resume</button>
+          <button class="btn" id="pauseRestartBtn">Restart</button>
+          <button class="btn" id="pauseSettingsBtn">Settings</button>
+          <button class="btn ghost" id="pauseQuitBtn">Quit to menu</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="overlay" id="endOverlay" hidden>
+      <div class="panel end">
+        <span class="end-kicker">Game over</span>
+        <h2 id="endTitle">Checkmate</h2>
+        <p id="endDetail">White wins</p>
+        <p class="end-stats" id="endStats"></p>
+        <div class="panel-actions">
+          <button class="btn primary" id="endRematchBtn">Rematch</button>
+          <button class="btn" id="endShareBtn">Share card</button>
+          <button class="btn" id="endNewBtn">New game</button>
+          <button class="btn ghost" id="endMenuBtn">Menu</button>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/boot.js"></script>
+  </body>
+</html>

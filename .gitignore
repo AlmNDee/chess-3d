@@ -1,0 +1,20 @@
+node_modules
+dist
+dist-itch
+chess-3d-itch.zip
+.DS_Store
+*.local
+
+# native build output
+android/app/build
+android/build
+android/.gradle
+android/local.properties
+android/.idea
+ios/App/Pods
+ios/App/build
+ios/App/DerivedData
+ios/App/App.xcworkspace/xcuserdata
+ios/App/App.xcodeproj/xcuserdata
+*.jks
+*.keystore

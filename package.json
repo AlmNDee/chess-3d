@@ -1,0 +1,30 @@
+{
+  "name": "chess-3d",
+  "private": true,
+  "version": "1.0.0",
+  "author": "DaGoatt",
+  "homepage": "https://da-goattmp3.itch.io/chess-3d",
+  "license": "SEE LICENSE IN LICENSE",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "build:itch": "vite build --base=./ --outDir dist-itch && cd dist-itch && zip -qr ../chess-3d-itch.zip .",
+    "preview": "vite preview",
+    "test": "node tests/rules.test.mjs && node tests/game.test.mjs",
+    "app:sync": "vite build --mode app && cap sync",
+    "app:android": "npm run app:sync && cap open android",
+    "app:ios": "npm run app:sync && cap open ios"
+  },
+  "dependencies": {
+    "@capacitor/android": "^7.6.11",
+    "@capacitor/core": "^7.6.11",
+    "@capacitor/ios": "^7.6.11",
+    "three": "^0.170.0"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "^3.0.5",
+    "@capacitor/cli": "^7.6.11",
+    "vite": "^6.4.6"
+  }
+}
