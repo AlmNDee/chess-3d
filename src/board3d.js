@@ -179,7 +179,13 @@ export function createMarkers(scene) {
   const hintTo = flat(new THREE.RingGeometry(0.3, 0.44, 40).rotateX(-Math.PI / 2), 0x8fd8ff, 0.95, 0.014);
 
   const dotGeo = new THREE.CircleGeometry(0.14, 28).rotateX(-Math.PI / 2);
+  // A thin dark ring around the dot and around the capture ring. The board is
+  // warm and bright, so a plain cream dot blended into the light squares.
+  const dotEdgeGeo = new THREE.RingGeometry(0.142, 0.2, 36).rotateX(-Math.PI / 2);
   const ringGeo = new THREE.RingGeometry(0.3, 0.44, 36).rotateX(-Math.PI / 2);
+  const ringEdgeOuterGeo = new THREE.RingGeometry(0.442, 0.5, 40).rotateX(-Math.PI / 2);
+  const ringEdgeInnerGeo = new THREE.RingGeometry(0.245, 0.298, 40).rotateX(-Math.PI / 2);
+  const EDGE_COLOR = 0x2a1c12;
 
   group.add(
     lastFrom,
@@ -280,22 +286,34 @@ export function createMarkers(scene) {
     },
     showMoves(moves) {
       clearMoves();
-      for (const m of moves) {
-        const isCapture = !!m.captured;
+      const addMarker = (geometry, color, opacity, x, z, y, order) => {
         const mesh = new THREE.Mesh(
-          isCapture ? ringGeo.clone() : dotGeo.clone(),
+          geometry.clone(),
           new THREE.MeshBasicMaterial({
-            color: isCapture ? 0xff8a63 : 0xffe0b0,
+            color,
             transparent: true,
-            opacity: isCapture ? 0.85 : 0.6,
+            opacity,
             depthWrite: false,
             toneMapped: false,
           }),
         );
-        mesh.position.set(m.to.x - 3.5, isCapture ? 0.014 : 0.013, m.to.y - 3.5);
-        mesh.renderOrder = 3;
+        mesh.position.set(x, y, z);
+        mesh.renderOrder = order;
         group.add(mesh);
         moveMarkers.push(mesh);
+      };
+      for (const m of moves) {
+        const isCapture = !!m.captured;
+        const x = m.to.x - 3.5;
+        const z = m.to.y - 3.5;
+        if (isCapture) {
+          addMarker(ringGeo, 0xff8a63, 0.9, x, z, 0.014, 3);
+          addMarker(ringEdgeOuterGeo, EDGE_COLOR, 0.6, x, z, 0.014, 4);
+          addMarker(ringEdgeInnerGeo, EDGE_COLOR, 0.6, x, z, 0.014, 4);
+        } else {
+          addMarker(dotGeo, 0xffe0b0, 0.75, x, z, 0.013, 3);
+          addMarker(dotEdgeGeo, EDGE_COLOR, 0.55, x, z, 0.013, 4);
+        }
       }
     },
   };

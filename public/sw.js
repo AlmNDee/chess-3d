@@ -1,6 +1,6 @@
 // Offline play: keep the built files on the device after the first visit, so
 // the game opens from the home screen with no network.
-const VERSION = 'chess3d-v5';
+const VERSION = 'chess3d-v6';
 const SHELL = [
   '/',
   '/manifest.webmanifest',

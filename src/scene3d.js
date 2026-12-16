@@ -220,17 +220,20 @@ const THEME = {
     label: 'Neon Arcade',
     background: 0x05030c,
     fog: [0x0a0418, 16, 44],
-    envIntensity: 0.18,
-    toneExposure: 1.12,
-    key: 0xff9de0,
-    keyIntensity: 780,
-    fill: 0x4be8ff,
-    fillIntensity: 1.1,
+    envIntensity: 0.16,
+    // Kept dim on purpose: the glow strips and bloom add the neon, the lamps
+    // only lift the pieces enough to read them. A brighter rig blew out the
+    // white pieces and the light squares on a phone screen.
+    toneExposure: 1.0,
+    key: 0xe6d2ff,
+    keyIntensity: 620,
+    fill: 0x5cd6ee,
+    fillIntensity: 0.7,
     ambient: 0x4a2f6a,
-    ambientIntensity: 0.85,
+    ambientIntensity: 0.72,
     hemiSky: 0x4a2a6a,
     hemiGround: 0x0a0614,
-    hemiIntensity: 0.55,
+    hemiIntensity: 0.5,
   },
   space: {
     label: 'Space',
@@ -339,8 +342,8 @@ function buildPostLights(group) {
  * Board glow strips (Neon Arcade)
  * ------------------------------------------------------------------ */
 function buildGlowEdges(group) {
-  const glow = new THREE.MeshBasicMaterial({ color: 0x9d6bff, toneMapped: false });
-  const glow2 = new THREE.MeshBasicMaterial({ color: 0x35e0c4, toneMapped: false });
+  const glow = new THREE.MeshBasicMaterial({ color: 0x7b55e0, toneMapped: false });
+  const glow2 = new THREE.MeshBasicMaterial({ color: 0x2bb7a4, toneMapped: false });
   const len = 9.4;
   const parts = [
     [0, 0.02, 4.72, 0],
@@ -354,7 +357,7 @@ function buildGlowEdges(group) {
   // A faint pool under the board.
   const pool = new THREE.Mesh(
     new THREE.RingGeometry(5.2, 7.4, 64),
-    new THREE.MeshBasicMaterial({ color: 0x7a4dff, transparent: true, opacity: 0.13, toneMapped: false }),
+    new THREE.MeshBasicMaterial({ color: 0x7a4dff, transparent: true, opacity: 0.09, toneMapped: false }),
   );
   pool.rotation.x = -Math.PI / 2;
   pool.position.y = TABLE_TOP + 0.02;
@@ -487,7 +490,7 @@ function buildNeon(ctx) {
   addMesh(g, new THREE.BoxGeometry(11.6, 0.18, 11.6), glassTop, [0, TABLE_TOP - 0.09, 0]);
   const rim = new THREE.Mesh(
     new THREE.BoxGeometry(11.7, 0.04, 11.7),
-    new THREE.MeshBasicMaterial({ color: 0x8b6bff, toneMapped: false }),
+    new THREE.MeshBasicMaterial({ color: 0x6d52d6, toneMapped: false }),
   );
   rim.position.y = TABLE_TOP - 0.18;
   g.add(rim);
@@ -497,15 +500,15 @@ function buildNeon(ctx) {
 
   buildGlowEdges(g);
 
-  const magenta = new THREE.PointLight(0xff2bd6, 90, 26, 2);
+  const magenta = new THREE.PointLight(0xff2bd6, 60, 26, 2);
   magenta.position.set(-7.4, 4.2, 5.2);
   g.add(magenta);
 
-  const cyan = new THREE.PointLight(0x2bf0ff, 90, 26, 2);
+  const cyan = new THREE.PointLight(0x2bf0ff, 60, 26, 2);
   cyan.position.set(7.4, 3.4, -5.2);
   g.add(cyan);
 
-  const up = new THREE.PointLight(0x9a6bff, 26, 14, 2);
+  const up = new THREE.PointLight(0x9a6bff, 12, 14, 2);
   up.position.set(0, -1.6, 0);
   g.add(up);
 }
@@ -561,6 +564,24 @@ export function createWorld({ scene, renderer, board, phone = false }) {
   const ctx = { group: null, spot: null, lamp: null, theme: null };
   let themeGroup = null;
   let shadowQuality = phone ? 'low' : 'high';
+  // Fog is measured from the camera, not from the board. A tall phone screen
+  // backs the camera far away to fit the whole board, so fixed fog distances
+  // washed the board out with the fog colour (brown on Wood, near black on
+  // Neon). The fog now starts just behind the board and ends past the walls.
+  let viewDistance = 20;
+
+  function applyFog() {
+    if (!scene.fog) return;
+    scene.fog.near = viewDistance + 8;
+    scene.fog.far = viewDistance + 38;
+  }
+
+  function setViewDistance(distance) {
+    if (!Number.isFinite(distance) || distance <= 0) return;
+    if (Math.abs(distance - viewDistance) < 0.01) return;
+    viewDistance = distance;
+    applyFog();
+  }
 
   // Soft reflections once, from a free Poly Haven studio HDRI (a small JPG).
   const pmrem = new THREE.PMREMGenerator(renderer);
@@ -637,6 +658,7 @@ export function createWorld({ scene, renderer, board, phone = false }) {
 
     scene.background = new THREE.Color(preset.background);
     scene.fog = preset.fog ? new THREE.Fog(preset.fog[0], preset.fog[1], preset.fog[2]) : null;
+    applyFog();
     scene.environmentIntensity = preset.envIntensity;
     renderer.toneMappingExposure = preset.toneExposure;
 
@@ -644,8 +666,8 @@ export function createWorld({ scene, renderer, board, phone = false }) {
     if (board && board.materials && board.materials.trim) {
       const trim = board.materials.trim;
       if (name === 'neon') {
-        trim.emissive.setHex(0x8b6bff);
-        trim.emissiveIntensity = 1.6;
+        trim.emissive.setHex(0x7b55e0);
+        trim.emissiveIntensity = 0.85;
       } else {
         trim.emissive.setHex(0x000000);
         trim.emissiveIntensity = 1;
@@ -662,6 +684,7 @@ export function createWorld({ scene, renderer, board, phone = false }) {
     root,
     applyTheme,
     setShadowQuality,
+    setViewDistance,
     get theme() {
       return ctx.theme;
     },

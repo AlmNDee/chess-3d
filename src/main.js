@@ -61,6 +61,9 @@ const easeOutBack = (k) => {
 // A phone or a small window gets a lighter scene: a smaller drawing buffer,
 // no multisampling and a smaller shadow map. A slow frame rate drops the
 // buffer once more at run time, so a weak device still stays smooth.
+// Shaders always stay at high precision: a low-precision shader made parts of
+// the room vanish on real phones (the table top covered the board, or the
+// whole board dropped out on a tall screen).
 const coarsePointer =
   typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
 const smallScreen = Math.min(window.innerWidth, window.innerHeight) < 700;
@@ -80,7 +83,6 @@ const renderer = new THREE.WebGLRenderer({
   antialias: !LIMITED_GPU,
   alpha: true,
   powerPreference: 'high-performance',
-  precision: LIMITED_GPU ? 'mediump' : 'highp',
 });
 renderer.setPixelRatio(pixelRatio);
 renderer.setSize(window.innerWidth, window.innerHeight);
@@ -94,7 +96,11 @@ setPieceDetail(LIMITED_GPU);
 
 const scene = new THREE.Scene();
 
-const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 120);
+// A near plane of 1 and a far plane of 70 keep the depth buffer precise on
+// phones with a 16-bit depth buffer, so the board never z-fights with the
+// table top under it. Nothing in the room is closer than the board or farther
+// than the walls.
+const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 1, 70);
 camera.position.set(0.5, VIEW_HEIGHT + 0.25, VIEW_DEPTH);
 
 
@@ -135,6 +141,9 @@ for (const x of [-FRAME_HALF, FRAME_HALF]) {
 }
 
 const fitProbe = new THREE.Vector3();
+// Built further down; frameBoard() tells it how far the camera is so the fog
+// always starts behind the board.
+let world = null;
 
 function projectedExtent(dir, distance) {
   camera.position.copy(controls.target).addScaledVector(dir, distance);
@@ -230,6 +239,7 @@ function frameBoard({ force = false } = {}) {
   const distance = Math.max(force ? DEFAULT_DISTANCE : current, needed);
   camera.position.copy(controls.target).addScaledVector(dir, distance);
   controls.update();
+  if (world) world.setViewDistance(distance);
 }
 
 fitMargin = PHONE ? 0.975 : FIT_MARGIN;
@@ -240,7 +250,7 @@ frameBoard({ force: true });
  * ------------------------------------------------------------------ */
 const board = buildBoard(scene);
 const markers = createMarkers(scene);
-const world = createWorld({ scene, renderer, board, phone: PHONE });
+world = createWorld({ scene, renderer, board, phone: PHONE });
 
 /* ------------------------------------------------------------------ *
  * Bloom (Neon Arcade only, and never on a phone)
@@ -256,9 +266,9 @@ function ensureComposer() {
   composer.addPass(new RenderPass(scene, camera));
   bloomPass = new UnrealBloomPass(
     new THREE.Vector2(window.innerWidth, window.innerHeight),
-    0.6,
+    0.45,
+    0.7,
     0.85,
-    0.72,
   );
   composer.addPass(bloomPass);
   composer.addPass(new OutputPass());
@@ -2313,6 +2323,7 @@ function tick() {
   anim.update(dt);
   updateOrbit(dt);
   const cameraMoved = controls.update();
+  if (world) world.setViewDistance(camera.position.distanceTo(controls.target));
   applyShake(dt);
   tickClocks(dt);
   pulseKingGlow(performance.now() / 1000);
