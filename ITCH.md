@@ -212,7 +212,7 @@ Short description (copy this):
     · Four looks: Wood Study, Marble Hall, Neon Arcade, and Space
     · Classic or modern pieces
     · Pick your own light and dark square colours
-    · Shadow quality, camera speed, and auto-rotate
+    · Graphics quality, shadow quality, camera speed, and auto-rotate
 
     HELP WHEN YOU NEED IT
     · The king glows red when it is in check

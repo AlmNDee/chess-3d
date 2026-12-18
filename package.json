@@ -9,7 +9,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "build:itch": "vite build --base=./ --outDir dist-itch && cd dist-itch && zip -qr ../chess-3d-itch.zip .",
+    "build:itch": "rm -rf dist-itch chess-3d-itch.zip && vite build --base=./ --outDir dist-itch && cd dist-itch && zip -qr ../chess-3d-itch.zip .",
     "preview": "vite preview",
     "test": "node tests/rules.test.mjs && node tests/game.test.mjs",
     "app:sync": "vite build --mode app && cap sync",

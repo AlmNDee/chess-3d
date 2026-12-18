@@ -556,7 +556,8 @@ const BUILDERS = { wood: buildWood, marble: buildMarble, neon: buildNeon, space:
 /* ------------------------------------------------------------------ *
  * World
  * ------------------------------------------------------------------ */
-export function createWorld({ scene, renderer, board, phone = false }) {
+export function createWorld({ scene, renderer, board, phone = false, lowPower = false }) {
+  let lightPath = !!lowPower;
   const root = new THREE.Group();
   root.name = 'room';
   scene.add(root);
@@ -680,16 +681,22 @@ export function createWorld({ scene, renderer, board, phone = false }) {
     return name;
   }
 
+  /** Switch the heavy extras (bloom on Neon) off for the light path. */
+  function setLowPower(value) {
+    lightPath = !!value;
+  }
+
   return {
     root,
     applyTheme,
     setShadowQuality,
+    setLowPower,
     setViewDistance,
     get theme() {
       return ctx.theme;
     },
     get bloom() {
-      return ctx.theme === 'neon' && !phone;
+      return ctx.theme === 'neon' && !phone && !lightPath;
     },
     get lamp() {
       return ctx.lamp;

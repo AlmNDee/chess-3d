@@ -71,28 +71,78 @@ const smallScreen = Math.min(window.innerWidth, window.innerHeight) < 700;
 // multisampling and most of the extra pixels; a tablet keeps its shadows.
 const PHONE = coarsePointer && Math.min(window.innerWidth, window.innerHeight) < 900;
 const LIMITED_GPU = PHONE || coarsePointer || smallScreen;
+
+// Ask the graphics card who it is. A software renderer (SwiftShader, llvmpipe,
+// the Microsoft basic driver) or a very small machine gets the light path at
+// once, so a slow laptop or desktop never has to fight a full-quality scene.
+function probeGPU() {
+  try {
+    const probe = document.createElement('canvas');
+    const gl = probe.getContext('webgl2') || probe.getContext('webgl');
+    if (!gl) return { name: 'none', software: false };
+    const info = gl.getExtension('WEBGL_debug_renderer_info');
+    const name = String(info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
+    const lose = gl.getExtension('WEBGL_lose_context');
+    if (lose) lose.loseContext();
+    return { name, software: /swiftshader|llvmpipe|softpipe|software|basic render/i.test(name) };
+  } catch (error) {
+    return { name: 'unknown', software: false };
+  }
+}
+const GPU = probeGPU();
+const weakHint =
+  GPU.software ||
+  (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4) ||
+  (navigator.deviceMemory && navigator.deviceMemory <= 4);
+
+// Graphics quality: 'auto' fits the machine, 'low' turns off the heavy effects
+// (shadows, bloom, extra pixels), 'high' keeps all of them. On a slow machine
+// the frame rate watcher below can also step down on its own.
+let adaptiveLow = false;
+function wantsLowPower() {
+  if (settings.quality === 'low') return true;
+  if (settings.quality === 'high') return false;
+  return !PHONE && (weakHint || adaptiveLow);
+}
+let lowPower = wantsLowPower();
 const MAX_PIXEL_RATIO = PHONE ? 1.25 : LIMITED_GPU ? 1.5 : 2;
-let pixelRatio = Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO);
+let pixelCap = lowPower ? Math.min(MAX_PIXEL_RATIO, 1) : MAX_PIXEL_RATIO;
+let renderScale = lowPower && GPU.software ? 0.72 : 1;
+function computePixelRatio() {
+  return Math.max(0.5, Math.min(window.devicePixelRatio || 1, pixelCap) * renderScale);
+}
+let pixelRatio = computePixelRatio();
 
 const VIEW_HEIGHT = 9.95;
 const VIEW_DEPTH = 12.4;
 
 const canvas = document.getElementById('scene');
-const renderer = new THREE.WebGLRenderer({
-  canvas,
-  antialias: !LIMITED_GPU,
-  alpha: true,
-  powerPreference: 'high-performance',
-});
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({
+    canvas,
+    // Multisampling is fixed for the life of the canvas, so a light machine
+    // skips it from the start.
+    antialias: !LIMITED_GPU && !lowPower,
+    alpha: true,
+    powerPreference: 'high-performance',
+  });
+} catch (error) {
+  // No WebGL (old browser, hardware acceleration off): say so on the loader
+  // instead of leaving a dead screen.
+  const text = document.querySelector('.loader-text');
+  if (text) text.textContent = 'This device cannot show the 3D board. Turn on hardware acceleration or try another browser.';
+  throw error;
+}
 renderer.setPixelRatio(pixelRatio);
 renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.shadowMap.enabled = !PHONE;
-renderer.shadowMap.type = LIMITED_GPU ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
+renderer.shadowMap.enabled = !PHONE && !lowPower;
+renderer.shadowMap.type = LIMITED_GPU || lowPower ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
 
 // Weak devices get simpler piece meshes and the cheaper shader on the pieces.
-setPieceDetail(LIMITED_GPU);
+setPieceDetail(LIMITED_GPU || lowPower);
 
 const scene = new THREE.Scene();
 
@@ -250,7 +300,7 @@ frameBoard({ force: true });
  * ------------------------------------------------------------------ */
 const board = buildBoard(scene);
 const markers = createMarkers(scene);
-world = createWorld({ scene, renderer, board, phone: PHONE });
+world = createWorld({ scene, renderer, board, phone: PHONE, lowPower });
 
 /* ------------------------------------------------------------------ *
  * Bloom (Neon Arcade only, and never on a phone)
@@ -878,6 +928,7 @@ const cameraOut = document.getElementById('cameraOut');
 const themeGroup = document.getElementById('themeGroup');
 const pieceGroup = document.getElementById('pieceGroup');
 const shadowGroup = document.getElementById('shadowGroup');
+const qualityGroup = document.getElementById('qualityGroup');
 const autoRotateSwitch = document.getElementById('autoRotateSwitch');
 const lightColor = document.getElementById('lightColor');
 const darkColor = document.getElementById('darkColor');
@@ -1011,12 +1062,14 @@ function refreshSaves() {
 // 'auto' is a saved default with no key of its own, so show what it resolves
 // to: low shadows on a phone, high on a desktop.
 function runningShadows() {
+  if (lowPower) return 'off'; // the light path draws no shadow map at all
   return settings.shadows === 'auto' ? (PHONE ? 'low' : 'high') : settings.shadows;
 }
 
 function refreshSettings() {
   markActive(themeGroup, 'theme', settings.theme);
   markActive(pieceGroup, 'pieces', settings.pieceStyle);
+  if (qualityGroup) markActive(qualityGroup, 'quality', settings.quality);
   markActive(shadowGroup, 'shadows', runningShadows());
   if (autoRotateSwitch) autoRotateSwitch.setAttribute('aria-checked', String(settings.autoRotate));
   if (lightColor) lightColor.value = settings.lightSquare;
@@ -1044,11 +1097,54 @@ function applySettings() {
   world.applyTheme(themeName);
   applyBoardTheme(board.materials, themeName, settings.lightSquare, settings.darkSquare);
   applyPieceStyle({ white: whiteMaterial, black: blackMaterial }, settings.pieceStyle);
+  applyQuality();
   world.setShadowQuality(runningShadows());
   controls.rotateSpeed = 0.62 * settings.cameraSpeed;
   applySoundState();
   refreshMarkers();
   if (world.bloom) ensureComposer();
+}
+
+/* ------------------------------------------------------------------ *
+ * Graphics quality
+ *
+ * Two paths share one scene: the full one (soft shadows, bloom, extra
+ * pixels) and a light one (no shadows, no bloom, 1x pixels, simple pieces).
+ * The light path is chosen for phones, weak machines and by hand; the frame
+ * rate watcher in the loop can also switch to it on the fly.
+ * ------------------------------------------------------------------ */
+let appliedLow = lowPower;
+let appliedQuality = settings.quality;
+
+function applyPixelRatio() {
+  const next = computePixelRatio();
+  if (next === pixelRatio) return;
+  pixelRatio = next;
+  renderer.setPixelRatio(pixelRatio);
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  if (composer) {
+    composer.setPixelRatio(pixelRatio);
+    composer.setSize(window.innerWidth, window.innerHeight);
+  }
+}
+
+function applyQuality() {
+  const nextLow = wantsLowPower();
+  if (nextLow !== lowPower) {
+    lowPower = nextLow;
+    world.setLowPower(lowPower);
+  }
+  if (settings.quality !== appliedQuality || nextLow !== appliedLow) {
+    appliedQuality = settings.quality;
+    appliedLow = nextLow;
+    pixelCap = MAX_PIXEL_RATIO;
+    renderScale = 1;
+    if (lowPower) {
+      pixelCap = Math.min(pixelCap, 1);
+      if (GPU.software) renderScale = 0.72;
+    }
+  }
+  applyPixelRatio();
 }
 
 function changeSetting(patch) {
@@ -2087,6 +2183,15 @@ menuEl.addEventListener('click', (event) => {
   const shadows = event.target.closest('#shadowGroup .seg');
   if (shadows) {
     changeSetting({ shadows: shadows.dataset.shadows });
+    return;
+  }
+  const quality = event.target.closest('#qualityGroup .seg');
+  if (quality) {
+    // A manual pick wins over any automatic step-down earlier in this visit.
+    adaptiveLow = false;
+    perfWarmup = 2;
+    slowSpikes = 0;
+    changeSetting({ quality: quality.dataset.quality });
   }
 });
 
@@ -2284,19 +2389,63 @@ if (window.visualViewport) window.visualViewport.addEventListener('resize', hand
 const clock = new THREE.Clock();
 
 let firstFrame = true;
-let perfFrames = 0;
+let perfTime = 0;
 let perfAvg = 0;
+let perfWarmup = 1.2; // ignore the first moments: shaders are still compiling
+let slowSpikes = 0;
 
-/** Drop the drawing buffer to 1x when the first second of play is slow. */
+/** One step down the quality ladder when the frame rate cannot hold up. */
+function slowDown() {
+  if (pixelCap > 1 && Math.min(window.devicePixelRatio || 1, pixelCap) > 1) {
+    pixelCap = 1;
+    return true;
+  }
+  if (!lowPower) {
+    adaptiveLow = true;
+    lowPower = true;
+    appliedLow = true;
+    world.setLowPower(true);
+    world.setShadowQuality('off');
+    return true;
+  }
+  if (renderScale > 0.6) {
+    renderScale = Math.max(0.6, renderScale * 0.82);
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Watch the time between drawn frames. A slow desktop or laptop (the full
+ * quality path redraws every frame with soft shadows) steps down by itself:
+ * first fewer pixels, then the light path, then an even smaller buffer.
+ */
 function watchSpeed(rawDt, active) {
-  if (!active) return; // idle frames are skipped on purpose, so they say nothing
-  if (pixelRatio <= 1 || rawDt > 0.1) return; // already at 1x, or a tab wake-up spike
-  perfFrames++;
-  perfAvg = perfAvg ? perfAvg * 0.92 + rawDt * 0.08 : rawDt;
-  if (perfFrames > 90 && perfAvg > 0.026) {
-    pixelRatio = 1;
-    renderer.setPixelRatio(1);
-    renderer.setSize(window.innerWidth, window.innerHeight);
+  if (!active || document.hidden) return; // idle frames and hidden tabs say nothing
+  if (rawDt > 0.25) {
+    // One long gap is a tab wake-up; two in a row mean a very slow machine.
+    slowSpikes++;
+    if (slowSpikes < 2) return;
+  } else {
+    slowSpikes = 0;
+  }
+  rawDt = Math.min(rawDt, 0.5); // a huge frame must not vanish from the average
+  if (perfWarmup > 0) {
+    perfWarmup -= rawDt;
+    return;
+  }
+  perfTime += rawDt;
+  perfAvg = perfAvg ? perfAvg * 0.9 + rawDt * 0.1 : rawDt;
+  if (perfTime < 1.4) return; // a full window of frames, not one slow frame
+  perfTime = 0;
+  if (perfAvg < 0.034) return; // about 30 frames a second or better: fine
+  if (slowDown()) {
+    perfAvg = 0;
+    perfWarmup = 0.7;
+    applyPixelRatio();
+    refreshSettings();
+  } else {
+    perfWarmup = 6; // nothing left to give: stop measuring for a while
   }
 }
 
@@ -2331,21 +2480,21 @@ function tick() {
 
   const active =
     firstFrame ||
-    !LIMITED_GPU ||
+    (!LIMITED_GPU && !lowPower) ||
     !!kingGlow ||
     anim.items.length > 0 ||
     idleQueue.length > 0 ||
     shakeMag > 0 ||
     cameraMoved ||
     flipping ||
-    (orbitActive && menuOpen) || // the slow tour behind the menu
+    (orbitActive && menuOpen && !lowPower) || // the slow tour behind the menu
     inputPulse > 0;
 
   watchSpeed(rawDt, active);
 
   if (!active) {
     idleWait += rawDt;
-    if (idleWait < IDLE_STEP) return;
+    if (idleWait < (lowPower ? IDLE_STEP * 2 : IDLE_STEP)) return;
   }
   idleWait = 0;
 
@@ -2421,6 +2570,11 @@ if (import.meta.env.DEV) {
       shadows: renderer.shadowMap.enabled,
       phone: PHONE,
       canvas: [canvas.width, canvas.height],
+      low: lowPower,
+      quality: settings.quality,
+      software: GPU.software,
+      gpu: GPU.name,
+      renderScale,
     }),
     selected: () => (selected ? squareName(selected.x, selected.y) : null),
     snapshot: () => ({

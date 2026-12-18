@@ -9,88 +9,100 @@ let muted = false;
 let lastHover = 0;
 let volume = 0.7;
 
-// Optional recorded sounds. Drop a file at public/sounds/<name>.mp3 and it is
-// used instead of the synthesised version; until then (or if it fails to load)
-// the synth below stays in charge. Files are preloaded once, at import time.
+// Recorded narration: the same three MP3 files for every device. They are
+// loaded from the folder of the page (BASE_URL is './' on itch.io and '/' on the
+// website), fetched at once, decoded into the same audio clock as the effects
+// and played from memory. A phone therefore plays the same voice as a computer,
+// and never falls back to a different text-to-speech voice.
+const BASE = (import.meta.env && import.meta.env.BASE_URL) || '/';
 const CLIPS = {
-  check: '/sounds/check.mp3',
-  start: '/sounds/START.mp3',
-  go: '/sounds/GO.mp3',
+  check: `${BASE}sounds/check.mp3`,
+  start: `${BASE}sounds/START.mp3`,
+  go: `${BASE}sounds/GO.mp3`,
 };
 const clips = new Map();
+
+function decodeAudio(bytes) {
+  return new Promise((resolve, reject) => {
+    if (!ctx) {
+      reject(new Error('No audio clock'));
+      return;
+    }
+    try {
+      // Old Safari only knows the callback form; new browsers return a promise.
+      const job = ctx.decodeAudioData(bytes, resolve, reject);
+      if (job && typeof job.then === 'function') job.then(resolve, reject);
+    } catch (error) {
+      reject(error);
+    }
+  });
+}
 
 function prepareClip(url) {
   let entry = clips.get(url);
   if (entry) return entry;
-  entry = { el: null, state: 'failed' };
-  try {
-    const el = new Audio();
-    el.preload = 'auto';
-    el.addEventListener('canplaythrough', () => {
+  entry = { state: 'loading', buffer: null, pending: 0 };
+  clips.set(url, entry);
+  if (!ensureContext()) {
+    entry.state = 'failed';
+    return entry;
+  }
+  fetch(url)
+    .then((response) => {
+      if (!response.ok) throw new Error(`Clip missing: ${response.status}`);
+      return response.arrayBuffer();
+    })
+    .then((bytes) => decodeAudio(bytes))
+    .then((buffer) => {
+      entry.buffer = buffer;
       entry.state = 'ready';
-    });
-    el.addEventListener('error', () => {
+      const queued = entry.pending;
+      entry.pending = 0;
+      if (queued && !muted) playBuffer(entry, queued);
+    })
+    .catch(() => {
       entry.state = 'failed';
     });
-    el.src = url;
-    entry.el = el;
-    entry.state = 'loading';
-  } catch (error) {
-    entry.state = 'failed';
-  }
-  clips.set(url, entry);
   return entry;
 }
 
-function playClip(url, volume = 0.65, force = false) {
+/** Play a decoded clip through the live audio clock. */
+function playBuffer(entry, gainValue = 0.9) {
+  if (muted || !entry.buffer || !ensureContext()) return false;
+  const start = () => {
+    if (muted || !ctx) return;
+    try {
+      const source = ctx.createBufferSource();
+      source.buffer = entry.buffer;
+      const gain = ctx.createGain();
+      gain.gain.value = gainValue;
+      source.connect(gain).connect(master);
+      source.start(0);
+    } catch (error) {
+      /* the audio clock is not ready yet */
+    }
+  };
+  if (ctx.state === 'running') start();
+  else ctx.resume().then(start).catch(() => {});
+  return true;
+}
+
+/**
+ * Play a recorded clip now, or the moment it finishes decoding (a slow phone
+ * signal must not change the voice). Returns false only when the file itself
+ * is missing, so the caller can use the synthesised sting instead.
+ */
+function playClip(url, gainValue = 0.9) {
   const entry = clips.get(url) || prepareClip(url);
-  if (!entry.el) return false;
-  if (entry.state !== 'ready' && !force) return false;
-  try {
-    entry.el.currentTime = 0;
-    entry.el.volume = volume;
-    const played = entry.el.play();
-    if (played && played.catch) played.catch(() => {});
+  if (entry.state === 'failed') return false;
+  if (entry.state !== 'ready') {
+    entry.pending = gainValue;
     return true;
-  } catch (error) {
-    return false;
   }
+  return playBuffer(entry, gainValue);
 }
 
 for (const url of Object.values(CLIPS)) prepareClip(url);
-
-/**
- * Spoken narration via the browser's own speech synthesis, so a voice says
- * "Check!" with no asset at all. Returns false when the browser has no voices
- * installed (the caller then falls back to the synth sting).
- */
-function speak(text) {
-  const synth = typeof window !== 'undefined' ? window.speechSynthesis : null;
-  if (!synth || typeof window.SpeechSynthesisUtterance !== 'function') return false;
-  const voices = synth.getVoices ? synth.getVoices() : [];
-  if (!voices.length) return false; // nothing installed: stay silent rather than mute the cue
-
-  const english = voices.filter((v) => (v.lang || '').toLowerCase().startsWith('en'));
-  const voice =
-    english.find((v) => /(daniel|david|george|arthur|male|united kingdom)/i.test(v.name)) ||
-    english.find((v) => /google uk english male/i.test(v.name)) ||
-    english[0] ||
-    null;
-
-  try {
-    const utterance = new SpeechSynthesisUtterance(text);
-    if (voice) utterance.voice = voice;
-    utterance.lang = voice ? voice.lang : 'en-GB';
-    utterance.rate = 0.86; // slower, heavier delivery
-    utterance.pitch = 0.7; // darker, gothic tone
-    utterance.volume = 0.95;
-    synth.cancel();
-    synth.speak(utterance);
-    return true;
-  } catch (error) {
-    return false;
-  }
-}
 
 try {
   muted = window.localStorage.getItem('chess3d:muted') === '1';
@@ -221,9 +233,6 @@ export const sfx = {
 
   toggle() {
     this.setMuted(!muted);
-    if (muted && typeof window !== 'undefined' && window.speechSynthesis) {
-      window.speechSynthesis.cancel(); // stop mid-sentence when muted
-    }
     return muted;
   },
 
@@ -315,11 +324,10 @@ export const sfx = {
     });
   },
 
-  /** King is attacked: a recorded clip when provided, then a spoken "Check!", then a synth sting. */
+  /** King is attacked: the recorded "Check!" call, or a synth sting if the file is missing. */
   check() {
     if (muted) return;
-    if (playClip(CLIPS.check)) return;
-    if (speak('Check!')) return;
+    if (playClip(CLIPS.check, 0.9)) return;
     if (!ready()) return;
     const t = ctx.currentTime;
     tone(t, { freq: 660, type: 'square', gain: 0.075, decay: 0.12 });
@@ -329,7 +337,7 @@ export const sfx = {
   /** A new game begins: the recorded call when it is there. */
   start() {
     if (muted) return;
-    if (playClip(CLIPS.start, 0.9, true)) return;
+    if (playClip(CLIPS.start, 0.95)) return;
     if (!ready()) return;
     const t = ctx.currentTime;
     tone(t, { freq: 196, to: 392, type: 'triangle', gain: 0.16, decay: 0.5 });
@@ -339,7 +347,7 @@ export const sfx = {
   /** Checkmate: the game is done. */
   go() {
     if (muted) return;
-    if (playClip(CLIPS.go, 0.9, true)) return;
+    if (playClip(CLIPS.go, 0.95)) return;
     if (!ready()) return;
     const t = ctx.currentTime;
     tone(t, { freq: 130.8, to: 98, gain: 0.2, decay: 0.9 });
